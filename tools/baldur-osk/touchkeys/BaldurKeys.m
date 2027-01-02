@@ -945,8 +945,8 @@ static NSSize measure(void) {        // the keys at the size the user gave them,
 static NSRect roomFor(NSSize size) {        // where the lower left corner of a block of this size may be
     const NSRect all = gSystem.screen(true), room = gSystem.screen(false);
     const double edge = 8 * fmax(all.size.width, all.size.height) / kLongSide;
-    const NSPoint low = {NSMinX(room) + edge, NSMinY(all) + edge};
-    return NSMakeRect(low.x, low.y, fmax(NSMaxX(room) - size.width - edge - low.x, 0), fmax(NSMaxY(room) - size.height - edge - low.y, 0));
+    const OskRect space = osk_block_room((OskRect){room.origin.x, room.origin.y, room.size.width, room.size.height}, size.width, size.height, edge);
+    return NSMakeRect(space.x, space.y, space.w, space.h);
 }
 // Keep the original grip position across size changes, even when a wider
 // layout has to slide inward temporarily to fit on the display.
@@ -981,8 +981,8 @@ static void placeAtReference(bool preserve) {
         if(preserve && !NSIsEmptyRect(floatingReference)){
             r.origin.x=round(NSMidX(floatingReference)-size.width/2);
             r.origin.y=NSMinY(floatingReference);
-            r.origin.x=fmax(NSMinX(all),fmin(r.origin.x,NSMaxX(all)-size.width));
-            r.origin.y=fmax(NSMinY(all),fmin(r.origin.y,NSMaxY(room)-size.height));
+            const OskRect limited=osk_block_clamp((OskRect){r.origin.x,r.origin.y,r.size.width,r.size.height},(OskRect){room.origin.x,room.origin.y,room.size.width,room.size.height});
+            r.origin=NSMakePoint(limited.x,limited.y);
         }
         // The lock screen has the password in the middle, near the lower edge, and the clock near the upper one.
         if (gSystem.locked()) r.origin = NSMakePoint(middle, fmin(NSMinY(all) + fmax(225, 0.26 * all.size.height), high));
@@ -1481,7 +1481,7 @@ static void moved(int f, double x, double y, CGPoint p) {
             if (!c->moved && hypot(dx, down) < 5) break;
             if (!c->moved && c->handle != OskMoves) letGo(0, true);
             c->moved = true;
-            const NSRect room = gSystem.screen(true), from = c->frame;
+            const NSRect from = c->frame;
             NSRect to = from;
             if (c->handle == OskMoves) to.origin = NSMakePoint(from.origin.x + dx, from.origin.y - down);
             else {
@@ -1493,8 +1493,16 @@ static void moved(int f, double x, double y, CGPoint p) {
                 if (c->handle != OskHeight) to.origin.y = NSMaxY(from) - to.size.height;         // the opposite corner stays where it is
                 if (c->handle == OskLeftCorner) to.origin.x = NSMaxX(from) - to.size.width;
             }
-            to.origin.x = fmax(fmin(to.origin.x, NSMaxX(room) - to.size.width), NSMinX(room));
-            to.origin.y = fmax(fmin(to.origin.y, NSMaxY(room) - to.size.height), NSMinY(room));
+            if (c->handle == OskHeight) {
+                const NSRect room = gSystem.screen(true);       // docked height handle keeps its original bounds
+                to.origin.x = fmax(fmin(to.origin.x, NSMaxX(room) - to.size.width), NSMinX(room));
+                to.origin.y = fmax(fmin(to.origin.y, NSMaxY(room) - to.size.height), NSMinY(room));
+            } else {
+                const NSRect visible = gSystem.screen(false);
+                const OskRect limited = osk_block_clamp((OskRect){to.origin.x, to.origin.y, to.size.width, to.size.height},
+                                                        (OskRect){visible.origin.x, visible.origin.y, visible.size.width, visible.size.height});
+                to.origin = NSMakePoint(limited.x, limited.y);
+            }
             [gPanel setFrame:gWay == InLayer ? to : NSIntegralRect(to) display:NO];
             gDragged = gWay == InLayer;
             break;

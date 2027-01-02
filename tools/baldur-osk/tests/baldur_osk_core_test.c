@@ -1102,6 +1102,33 @@ static void testTouchKeysBoardLayouts(void) {
     assert(globeY - menuH - 8.0 >= 4.0);
 }
 
+static void testTouchKeysFloatingPlacement(void) {
+    // Y700 landscape desktop: 1216x762 points, bottom Dock 70 pt and top menu bar 30 pt.
+    // At the default floating scale the panel is about 639x341 points.
+    const OskRect visible = {0, 70, 1216, 662};
+    const double edge = 8, width = 639, height = 341, eps = 1e-9;
+    const OskRect where = osk_block_room(visible, width, height, edge);
+
+    // The old lower bound used the physical screen edge (8 pt) instead of the Dock's top (70 pt).
+    assert(fabs(where.y - (visible.y + edge)) < eps);
+    assert(where.y + where.h + height <= visible.y + visible.h - edge + eps);
+
+    // Default FloatPlace y=0.11 must leave the entire panel, including the bottom grip, above the Dock.
+    const OskRect placed = {where.x + 0.5 * where.w, where.y + 0.11 * where.h, width, height};
+    assert(placed.y >= visible.y + edge - eps);
+    assert(placed.y + placed.h <= visible.y + visible.h - edge + eps);
+
+    // Dragging may reach the Dock/menu-bar boundary but can no longer push the grip behind either one.
+    OskRect dragged = osk_block_clamp((OskRect){placed.x, -50, width, height}, visible);
+    assert(fabs(dragged.y - visible.y) < eps);
+    dragged = osk_block_clamp((OskRect){placed.x, 700, width, height}, visible);
+    assert(fabs(dragged.y - (visible.y + visible.h - height)) < eps);
+
+    // An oversized block stays anchored to the visible frame's lower-left corner.
+    const OskRect oversized = osk_block_clamp((OskRect){-50, -50, 1400, 900}, visible);
+    assert(fabs(oversized.x - visible.x) < eps && fabs(oversized.y - visible.y) < eps);
+}
+
 static void testScreenOffSleepArbitration(void) {
     // External power always prevents forced s2idle sleep while screen is off.
     assert(baldur_screen_off_sleep_action(true, false, false) == kBaldurScreenOffDeferExternalPower);
@@ -1144,6 +1171,7 @@ int main(void) {
     testScreenLockSyncAndArbitration();
     testTouchLockSurvivesSessionNotifications();
     testTouchKeysBoardLayouts();
+    testTouchKeysFloatingPlacement();
     testScreenOffSleepArbitration();
     printf("baldur_osk_core_test: all checks passed\n");
     return 0;

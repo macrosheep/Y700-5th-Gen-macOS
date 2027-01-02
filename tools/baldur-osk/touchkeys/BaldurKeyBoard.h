@@ -209,6 +209,19 @@ static inline double osk_outside(OskRect r, double x, double y) {       // how f
     const double dx = fmax(fmax(r.x - x, x - r.x - r.w), 0), dy = fmax(fmax(r.y - y, y - r.y - r.h), 0);
     return hypot(dx, dy);
 }
+// Where a floating block's lower-left corner may be. Its bottom grip has to stay inside the desktop's visible
+// frame: placing the block down to the physical screen edge lets the Dock cover the grip and swallow its drags.
+static inline OskRect osk_block_room(OskRect visible, double width, double height, double edge) {
+    const double left = visible.x + edge, low = visible.y + edge;
+    return (OskRect){left, low,
+        fmax(visible.x + visible.w - width - edge - left, 0), fmax(visible.y + visible.h - height - edge - low, 0)};
+}
+static inline OskRect osk_block_clamp(OskRect block, OskRect visible) {
+    const double maxX = fmax(visible.x + visible.w - block.w, visible.x), maxY = fmax(visible.y + visible.h - block.h, visible.y);
+    block.x = fmin(fmax(block.x, visible.x), maxX);
+    block.y = fmin(fmax(block.y, visible.y), maxY);
+    return block;
+}
 static inline OskHandle osk_handle(const OskBoard *b, double x, double y) {
     if (x < 0 || y < 0 || x >= b->width || y >= b->height) return OskNoHandle;
     if (!b->block) return b->grip.w > 0 && !osk_outside(b->grip, x, y) ? OskHeight : OskNoHandle;
