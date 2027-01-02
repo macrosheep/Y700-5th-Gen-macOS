@@ -1103,30 +1103,43 @@ static void testTouchKeysBoardLayouts(void) {
 }
 
 static void testTouchKeysFloatingPlacement(void) {
-    // Y700 landscape desktop: 1216x762 points, bottom Dock 70 pt and top menu bar 30 pt.
-    // At the default floating scale the panel is about 639x341 points.
-    const OskRect visible = {0, 70, 1216, 662};
-    const double edge = 8, width = 639, height = 341, eps = 1e-9;
-    const OskRect where = osk_block_room(visible, width, height, edge);
+    // Placement takes logical points from NSScreen and scales with the display, never fixed pixels.
+    // Cover the native Y700 desktop and other HiDPI logical modes with different Dock/menu-bar sizes.
+    const double ipadLong = 189.4 / 25.4 * 163;
+    const struct { double width, height, dock, menu; } desktops[] = {
+        {1216, 762, 70, 30},   // 2432x1524 pixels at 2x
+        {1520, 952, 74, 32},   // 3040x1904 pixels at 2x
+        {1024, 640, 52, 25},   // smaller logical desktop
+    };
+    const double eps = 1e-9;
+    for (unsigned i = 0; i < sizeof(desktops) / sizeof(desktops[0]); ++i) {
+        const double plain = fmax(desktops[i].width, desktops[i].height) / ipadLong;
+        const double unit = plain * 0.84;       // default registered FloatScale
+        const double width = ceil(OskFloatWidth * unit), height = ceil(osk_height(true) * unit);
+        const double edge = 8 * fmax(desktops[i].width, desktops[i].height) / ipadLong;
+        const OskRect visible = {0, desktops[i].dock, desktops[i].width,
+                                 desktops[i].height - desktops[i].dock - desktops[i].menu};
+        const OskRect where = osk_block_room(visible, width, height, edge);
 
-    // The old lower bound used the physical screen edge (8 pt) instead of the Dock's top (70 pt).
-    assert(fabs(where.y - (visible.y + edge)) < eps);
-    assert(where.y + where.h + height <= visible.y + visible.h - edge + eps);
+        // The old lower bound used the physical screen edge instead of the Dock's top.
+        assert(fabs(where.y - (visible.y + edge)) < eps);
+        assert(fabs(where.y + where.h + height - (visible.y + visible.h - edge)) < eps);
 
-    // Default FloatPlace y=0.11 must leave the entire panel, including the bottom grip, above the Dock.
-    const OskRect placed = {where.x + 0.5 * where.w, where.y + 0.11 * where.h, width, height};
-    assert(placed.y >= visible.y + edge - eps);
-    assert(placed.y + placed.h <= visible.y + visible.h - edge + eps);
+        // Default FloatPlace y=0.11 must leave the entire panel, including its bottom grip, above the Dock.
+        const OskRect placed = {where.x + 0.5 * where.w, where.y + 0.11 * where.h, width, height};
+        assert(placed.y >= visible.y + edge - eps);
+        assert(placed.y + placed.h <= visible.y + visible.h - edge + eps);
 
-    // Dragging may reach the Dock/menu-bar boundary but can no longer push the grip behind either one.
-    OskRect dragged = osk_block_clamp((OskRect){placed.x, -50, width, height}, visible);
-    assert(fabs(dragged.y - visible.y) < eps);
-    dragged = osk_block_clamp((OskRect){placed.x, 700, width, height}, visible);
-    assert(fabs(dragged.y - (visible.y + visible.h - height)) < eps);
+        // Dragging may reach the Dock/menu-bar boundary but cannot push the grip behind either one.
+        OskRect dragged = osk_block_clamp((OskRect){placed.x, -50, width, height}, visible);
+        assert(fabs(dragged.y - visible.y) < eps);
+        dragged = osk_block_clamp((OskRect){placed.x, desktops[i].height, width, height}, visible);
+        assert(fabs(dragged.y - (visible.y + visible.h - height)) < eps);
 
-    // An oversized block stays anchored to the visible frame's lower-left corner.
-    const OskRect oversized = osk_block_clamp((OskRect){-50, -50, 1400, 900}, visible);
-    assert(fabs(oversized.x - visible.x) < eps && fabs(oversized.y - visible.y) < eps);
+        // An oversized block stays anchored to the visible frame's lower-left corner.
+        const OskRect oversized = osk_block_clamp((OskRect){-50, -50, desktops[i].width + 200, desktops[i].height + 100}, visible);
+        assert(fabs(oversized.x - visible.x) < eps && fabs(oversized.y - visible.y) < eps);
+    }
 }
 
 static void testScreenOffSleepArbitration(void) {
